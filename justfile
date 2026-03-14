@@ -44,9 +44,33 @@ db:
 test:
     devcontainer exec --workspace-folder {{project}} php artisan test
 
-# Expose port for remote access (iPad, phone)
+# Expose port for remote access (iPad, phone) — prints URL then stays running
 tunnel port="8000":
-    cloudflared tunnel --url http://localhost:{{port}}
+    #!/usr/bin/env bash
+    LOG=$(mktemp)
+    cleanup() { kill "$PID" 2>/dev/null; rm -f "$LOG"; }
+    trap cleanup EXIT
+    cloudflared tunnel --no-autoupdate --url http://localhost:{{port}} \
+        --config "" --credentials-file "" --metrics localhost:0 2>"$LOG" &
+    PID=$!
+    URL=""
+    for i in $(seq 1 30); do
+        URL=$(grep -oP 'https://[a-z]+-[a-z]+-[a-z]+-[a-z]+\.trycloudflare\.com' "$LOG" 2>/dev/null || true)
+        if [ -n "$URL" ]; then break; fi
+        sleep 1
+    done
+    if [ -z "$URL" ]; then
+        echo "Failed to start tunnel:"
+        cat "$LOG"
+        exit 1
+    fi
+    echo ""
+    echo "  Tunnel is live:"
+    echo "  $URL"
+    echo ""
+    echo "  Press Ctrl+C to stop"
+    echo ""
+    wait $PID
 
 # Run Vite dev server (for asset compilation with HMR)
 vite:

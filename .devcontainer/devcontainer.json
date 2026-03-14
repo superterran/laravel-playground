@@ -15,7 +15,7 @@
     "MAIL_PORT": "1025"
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
-  "postStartCommand": "nohup php artisan serve --host=0.0.0.0 --port=8000 > /tmp/laravel.log 2>&1 &",
+  "postStartCommand": "fuser -k 8000/tcp 2>/dev/null; sleep 1; php artisan serve --host=0.0.0.0 --port=8000 > /tmp/laravel.log 2>&1 &",
   "portsAttributes": {
     "8000": { "label": "Laravel", "onAutoForward": "notify" },
     "5173": { "label": "Vite", "onAutoForward": "notify" },
