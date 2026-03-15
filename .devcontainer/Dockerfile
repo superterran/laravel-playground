@@ -19,7 +19,8 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     zip \
     bcmath \
     intl \
-    opcache
+    opcache \
+    pcntl
 
 # Install Redis extension via PECL
 RUN pecl install redis && docker-php-ext-enable redis

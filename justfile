@@ -4,20 +4,28 @@
 # devcontainer labels store the path used at creation time.
 project := replace(justfile_directory(), "/var/home/", "/home/")
 
+# devcontainer-ctl.sh lives in the skill (symlinked via ~/.agents/skills)
+ctl := home_directory() / ".agents/skills/devcontainer/scripts/devcontainer-ctl.sh"
+
+# Start the devcontainer + tunnel, write state to vault
+up port="8000":
+    {{ctl}} up {{project}} {{port}}
+
+# Stop the devcontainer + tunnel, remove state from vault
+down:
+    {{ctl}} down {{project}}
+
+# Show all active devcontainers across machines
+status:
+    {{ctl}} status
+
 # Get a shell inside the app container
 shell:
     devcontainer exec --workspace-folder {{project}} bash
 
-# Start the devcontainer
-up:
-    devcontainer up --workspace-folder {{project}}
-
-# Stop the devcontainer
-down:
-    devcontainer down --workspace-folder {{project}}
-
 # Rebuild the devcontainer from scratch
 rebuild:
+    {{ctl}} down {{project}} || true
     devcontainer up --workspace-folder {{project}} --remove-existing-container
 
 # Run artisan commands inside the container
@@ -44,34 +52,6 @@ db:
 test:
     devcontainer exec --workspace-folder {{project}} php artisan test
 
-# Expose port for remote access (iPad, phone) — prints URL then stays running
-tunnel port="8000":
-    #!/usr/bin/env bash
-    LOG=$(mktemp)
-    cleanup() { kill "$PID" 2>/dev/null; rm -f "$LOG"; }
-    trap cleanup EXIT
-    cloudflared tunnel --no-autoupdate --url http://localhost:{{port}} \
-        --config "" --credentials-file "" --metrics localhost:0 2>"$LOG" &
-    PID=$!
-    URL=""
-    for i in $(seq 1 30); do
-        URL=$(grep -oP 'https://[a-z]+-[a-z]+-[a-z]+-[a-z]+\.trycloudflare\.com' "$LOG" 2>/dev/null || true)
-        if [ -n "$URL" ]; then break; fi
-        sleep 1
-    done
-    if [ -z "$URL" ]; then
-        echo "Failed to start tunnel:"
-        cat "$LOG"
-        exit 1
-    fi
-    echo ""
-    echo "  Tunnel is live:"
-    echo "  $URL"
-    echo ""
-    echo "  Press Ctrl+C to stop"
-    echo ""
-    wait $PID
-
 # Run Vite dev server (for asset compilation with HMR)
 vite:
     devcontainer exec --workspace-folder {{project}} npm run dev
@@ -79,3 +59,15 @@ vite:
 # View Laravel logs
 logs:
     devcontainer exec --workspace-folder {{project}} tail -f storage/logs/laravel.log
+
+# Run MCP server (STDIO mode, for testing)
+mcp:
+    devcontainer exec --workspace-folder {{project}} php artisan mcp:serve --transport=stdio
+
+# Discover/refresh MCP tools
+mcp-discover:
+    devcontainer exec --workspace-folder {{project}} php artisan mcp:discover --force
+
+# List registered MCP elements
+mcp-list:
+    devcontainer exec --workspace-folder {{project}} php artisan mcp:list
